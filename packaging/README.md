@@ -50,6 +50,21 @@ podman run --rm -v "$PWD":/src:Z -w /src/packaging archlinux:base-devel bash -c 
 To test unreleased changes, point `source` at your checkout for that build:
 `source=("$pkgname::git+file://$PWD/..#branch=main")`.
 
+### AUR
+
+The AUR package is its own git repo holding the PKGBUILD and a generated `.SRCINFO`.
+The PKGBUILD builds from the tag, so publish it once the release tag is pushed:
+
+```
+git clone ssh://aur@aur.archlinux.org/niri-settings.git aur-niri-settings
+cp packaging/PKGBUILD aur-niri-settings/
+cd aur-niri-settings
+makepkg --printsrcinfo > .SRCINFO
+git add PKGBUILD .SRCINFO && git commit -m "Update to <version>" && git push
+```
+
+Users then install with an AUR helper, e.g. `paru -S niri-settings`.
+
 ## COPR
 
 Create a project at copr.fedorainfracloud.org, add a package with source type **SCM**:
