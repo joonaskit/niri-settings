@@ -60,3 +60,35 @@ jobs:
           gh release create "$TAG" dist/* \
             --title "niri settings ${TAG#v}" \
             --notes "$notes" --generate-notes --verify-tag
+
+  # Builds the Arch package from the same tag once the release exists, and attaches it.
+  # A failure here leaves the RPM release in place; retry with Run workflow.
+  arch:
+    needs: release
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - name: Install build tools
+        run: pacman -Syu --noconfirm --needed git github-cli
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - name: Check the tag matches pkgver
+        run: |
+          version=$(sed -n 's/^pkgver=//p' packaging/PKGBUILD)
+          test "v$version" = "$TAG" || {
+            echo "::error::tag $TAG does not match PKGBUILD pkgver $version"; exit 1; }
+      - name: Build the package
+        # makepkg will not run as root. check() runs the whole test suite against Arch's niri.
+        run: |
+          useradd -m builder
+          echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
+          chown -R builder packaging
+          cd packaging
+          sudo -u builder makepkg --syncdeps --noconfirm
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release upload "$TAG" packaging/*.pkg.tar.zst packaging/PKGBUILD
+          --clobber --repo "$GITHUB_REPOSITORY"

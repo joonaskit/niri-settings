@@ -153,6 +153,11 @@ class SuggestedMode(Base):
         self.assertIn("git", reason)
 
 
+def read_pkgbuild():
+    with open(os.path.join(ROOT, "packaging", "PKGBUILD"), encoding="utf-8") as fh:
+        return fh.read()
+
+
 class Packaging(unittest.TestCase):
     def test_versions_agree(self):
         with open(os.path.join(ROOT, "pyproject.toml"), "rb") as fh:
@@ -163,6 +168,14 @@ class Packaging(unittest.TestCase):
         self.assertEqual(re.search(r"^Version:\s*(\S+)", spec, re.M).group(1), niri_settings.__version__)
         with open(os.path.join(ROOT, "data", "io.github.joonaskit.NiriSettings.metainfo.xml"), encoding="utf-8") as fh:
             self.assertIn(f'version="{niri_settings.__version__}"', fh.read())
+        pkgbuild = read_pkgbuild()
+        self.assertEqual(re.search(r"^pkgver=(\S+)", pkgbuild, re.M).group(1), niri_settings.__version__)
+        self.assertEqual(re.search(r"^pkgrel=(\S+)", pkgbuild, re.M).group(1), "1")
+
+    def test_pkgbuild_builds_the_release_tag(self):
+        pkgbuild = read_pkgbuild()
+        self.assertIn('source=("$pkgname::git+$url.git#tag=v$pkgver")', pkgbuild)
+        self.assertIn("sha256sums=('SKIP')", pkgbuild)
 
     def test_desktop_file_launches_the_installed_command(self):
         path = os.path.join(ROOT, "data", "io.github.joonaskit.NiriSettings.desktop")
@@ -184,6 +197,7 @@ class Packaging(unittest.TestCase):
             spec = fh.read()
         for name in os.listdir(os.path.join(ROOT, "icons")):
             self.assertIn(f"icons/{name}", spec, f"{name} is not installed by the spec")
+            self.assertIn(f"icons/{name}", read_pkgbuild(), f"{name} is not installed by the PKGBUILD")
 
     def test_metainfo_validates(self):
         if not shutil.which("appstreamcli"):

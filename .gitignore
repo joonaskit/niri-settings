@@ -8,3 +8,11 @@ venv/
 .claude/settings.local.json
 dist/
 desing/
+build/
+*.egg-info/
+# makepkg output
+packaging/src/
+packaging/pkg/
+packaging/*.pkg.tar.zst
+packaging/*.tar.gz
+packaging/niri-settings/

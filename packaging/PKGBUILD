@@ -1,0 +1,56 @@
+# Maintainer: Joonas Kitunen
+
+pkgname=niri-settings
+pkgver=0.2.1
+pkgrel=1
+pkgdesc="Settings app for the niri compositor that edits its KDL config safely"
+arch=('any')
+url="https://github.com/joonaskit/niri-settings"
+# The app is GPL-3.0-or-later; the bundled Inter and JetBrains Mono fonts are OFL-1.1.
+license=('GPL-3.0-or-later' 'OFL-1.1')
+depends=(
+  'niri'
+  'python'
+  'pyside6'
+  'python-regex'
+  'libxkbcommon'  # loaded with ctypes to place keys on the key-bindings map
+  'hicolor-icon-theme'
+)
+makedepends=('git' 'python-build' 'python-installer' 'python-setuptools' 'python-wheel')
+checkdepends=('desktop-file-utils' 'appstream')
+# Built from the release tag, so scripts/release.sh can bump pkgver before the tag
+# exists: there is no tarball to checksum until the tag is pushed.
+source=("$pkgname::git+$url.git#tag=v$pkgver")
+sha256sums=('SKIP')
+
+_appid=io.github.joonaskit.NiriSettings
+
+build() {
+  cd "$pkgname"
+  python -m build --wheel --no-isolation
+}
+
+check() {
+  cd "$pkgname"
+  desktop-file-validate "data/$_appid.desktop"
+  appstreamcli validate --no-net "data/$_appid.metainfo.xml"
+  QT_QPA_PLATFORM=offscreen python -m unittest discover -s tests -t .
+}
+
+package() {
+  cd "$pkgname"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+
+  install -Dm644 "data/$_appid.desktop" "$pkgdir/usr/share/applications/$_appid.desktop"
+  install -Dm644 "data/$_appid.metainfo.xml" "$pkgdir/usr/share/metainfo/$_appid.metainfo.xml"
+  install -Dm644 icons/niri-settings.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/$_appid.svg"
+  for size in 16 24 32; do
+    install -Dm644 icons/niri-settings-small.svg \
+      "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/$_appid.svg"
+  done
+  install -Dm644 icons/niri-settings-symbolic.svg \
+    "$pkgdir/usr/share/icons/hicolor/symbolic/apps/$_appid-symbolic.svg"
+
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 niri_settings/fonts/OFL.txt "$pkgdir/usr/share/licenses/$pkgname/OFL.txt"
+}
