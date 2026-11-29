@@ -29,7 +29,7 @@ To build the RPM yourself, see `packaging/README.md`.
 
 **Arch Linux and derivatives.** `packaging/PKGBUILD` builds the latest release from its
 git tag and runs the test suite against your niri. It pulls in `niri`, `pyside6`,
-`python-regex` and `libxkbcommon`:
+`qt6-declarative`, `python-regex` and `libxkbcommon`:
 
 ```
 git clone https://github.com/joonaskit/niri-settings

@@ -12,6 +12,7 @@ depends=(
   'niri'
   'python'
   'pyside6'
+  'qt6-declarative'  # QtQuick and its Controls, Layouts and Shapes modules for the QML UI
   'python-regex'
   'libxkbcommon'  # loaded with ctypes to place keys on the key-bindings map
   'hicolor-icon-theme'
