@@ -84,7 +84,9 @@ The pushed tag starts `.github/workflows/release.yml`. In a Fedora container it 
 sdist, wheel, source RPM and noarch RPM (whose `%check` runs the whole suite against
 Fedora's niri), then publishes a GitHub release with them attached. A second job then builds the
 Arch package from the same tag in an `archlinux` container (`check()` runs the suite against
-Arch's niri) and attaches the `.pkg.tar.zst` and the PKGBUILD to the release. The notes are the
+Arch's niri) and attaches the `.pkg.tar.zst` and the PKGBUILD to the release. If only that job
+fails, open the run and use **Re-run failed jobs**. **Run workflow** starts from the first job,
+which stops because the release already exists. The notes are the
 tag's notes followed by GitHub's generated list of merged pull requests. The spec's
 `Source` is GitHub's archive of the tag, so COPR can build it once the tag exists.
 
