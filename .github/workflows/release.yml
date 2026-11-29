@@ -62,7 +62,8 @@ jobs:
             --notes "$notes" --generate-notes --verify-tag
 
   # Builds the Arch package from the same tag once the release exists, and attaches it.
-  # A failure here leaves the RPM release in place; retry with Run workflow.
+  # A failure here leaves the RPM release in place. Retry it with "Re-run failed jobs" on
+  # that run: Run workflow would stop at gh release create, as the release already exists.
   arch:
     needs: release
     runs-on: ubuntu-latest
