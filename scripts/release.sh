@@ -42,7 +42,7 @@ EOF
 
 echo "release: $current -> $version"
 
-# Edit the four files that carry the version. tests/test_release.py checks they agree.
+# Edit the five files that carry the version. tests/test_release.py checks they agree.
 python3 - "$version" "$notes" <<'EOF'
 import datetime, html, re, sys
 version, notes = sys.argv[1], sys.argv[2]
@@ -77,6 +77,10 @@ release = (f'    <release version="{version}" date="{today.isoformat()}">\n'
            f"      <description>\n{paras}\n      </description>\n    </release>\n")
 edit("data/io.github.joonaskit.NiriSettings.metainfo.xml", r"^  <releases>\n",
      lambda m: m.group(0) + release)
+
+# The PKGBUILD builds from the v<version> tag, so it needs no checksum
+edit("packaging/PKGBUILD", r"^pkgver=\S+", f"pkgver={version}")
+edit("packaging/PKGBUILD", r"^pkgrel=\S+", "pkgrel=1")
 EOF
 
 echo "release: running the tests"
@@ -86,7 +90,7 @@ if ! QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -t . ; then
 fi
 
 git add pyproject.toml niri_settings/__init__.py packaging/niri-settings.spec \
-    data/io.github.joonaskit.NiriSettings.metainfo.xml
+    packaging/PKGBUILD data/io.github.joonaskit.NiriSettings.metainfo.xml
 git commit -q -m "Release $version" -m "$notes"
 git tag -a "v$version" -m "niri settings $version" -m "$notes"
 echo "release: committed and tagged v$version"

@@ -29,6 +29,27 @@ podman run --rm -v "$PWD":/src:Z -w /src registry.fedoraproject.org/fedora:44 ba
 `%check` runs the whole test suite with `niri validate`, so a build that passes has
 checked every schema default against the packaged niri.
 
+## Build the Arch package locally
+
+`PKGBUILD` builds the tag `v$pkgver` from GitHub, so it needs no checksum and builds as
+soon as the tag is pushed. From this folder:
+
+```
+makepkg -si        # builds, runs check() (the test suite and both data validators), installs
+```
+
+Without Arch on the host, build in a container (makepkg will not run as root):
+
+```
+podman run --rm -v "$PWD":/src:Z -w /src/packaging archlinux:base-devel bash -c '
+  pacman -Syu --noconfirm git && useradd -m builder &&
+  echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder &&
+  chown -R builder . && sudo -u builder makepkg --syncdeps --noconfirm'
+```
+
+To test unreleased changes, point `source` at your checkout for that build:
+`source=("$pkgname::git+file://$PWD/..#branch=main")`.
+
 ## COPR
 
 Create a project at copr.fedorainfracloud.org, add a package with source type **SCM**:
@@ -51,17 +72,19 @@ Another change."
 From a clean `main`, the script:
 
 1. checks the version is newer than the current one and the tag does not exist yet;
-2. writes it to `pyproject.toml`, `niri_settings/__init__.py` and the spec (`Version`,
-   `Release: 1`, a `%changelog` entry), and adds a `<release>` to the metainfo, with one
-   changelog bullet or paragraph per line of the notes;
-3. runs the tests (`tests/test_release.py` checks the four files agree), commits
+2. writes it to `pyproject.toml`, `niri_settings/__init__.py`, the spec (`Version`,
+   `Release: 1`, a `%changelog` entry) and the PKGBUILD (`pkgver`, `pkgrel=1`), and adds a
+   `<release>` to the metainfo, with one changelog bullet or paragraph per line of the notes;
+3. runs the tests (`tests/test_release.py` checks the five files agree), commits
    "Release 0.2.0" and makes an annotated `v0.2.0` tag;
 4. asks before pushing the branch and the tag (`--yes` skips the question, `--no-push`
    stops after the local tag).
 
 The pushed tag starts `.github/workflows/release.yml`. In a Fedora container it builds the
 sdist, wheel, source RPM and noarch RPM (whose `%check` runs the whole suite against
-Fedora's niri), then publishes a GitHub release with them attached. The notes are the
+Fedora's niri), then publishes a GitHub release with them attached. A second job then builds the
+Arch package from the same tag in an `archlinux` container (`check()` runs the suite against
+Arch's niri) and attaches the `.pkg.tar.zst` and the PKGBUILD to the release. The notes are the
 tag's notes followed by GitHub's generated list of merged pull requests. The spec's
 `Source` is GitHub's archive of the tag, so COPR can build it once the tag exists.
 

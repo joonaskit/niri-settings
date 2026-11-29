@@ -27,6 +27,20 @@ same way. A COPR repository with automatic updates is planned.
 
 To build the RPM yourself, see `packaging/README.md`.
 
+**Arch Linux and derivatives.** `packaging/PKGBUILD` builds the latest release from its
+git tag and runs the test suite against your niri. It pulls in `niri`, `pyside6`,
+`python-regex` and `libxkbcommon`:
+
+```
+git clone https://github.com/joonaskit/niri-settings
+cd niri-settings/packaging
+makepkg -si
+```
+
+Releases from 0.2.2 on also attach the built `.pkg.tar.zst` and the PKGBUILD. Install the
+package with `sudo pacman -U ./niri-settings-*-any.pkg.tar.zst`. To update, `git pull` and
+run `makepkg -si` again.
+
 **Other distributions.** Each release also has a wheel. Install your distribution's
 PySide6 and `regex` packages, then:
 
