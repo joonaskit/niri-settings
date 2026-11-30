@@ -16,7 +16,7 @@ Item {
     signal toggled(string key)
 
     readonly property var spec: backend.pages[pageId] || ({ title: "", intro: "", groups: [] })
-    readonly property var wide: ["animation", "workspaces", "startup", "environment"]
+    readonly property var wide: ["animation", "workspaces", "startup", "environment", "idle"]
     readonly property Flickable flick: scroll.contentItem
     readonly property bool showIndex: width >= 1000 && spec.groups.length > 1
     // The group whose panel is at the top of the view

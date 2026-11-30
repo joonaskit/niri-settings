@@ -150,6 +150,26 @@ Config files has an editor for each file of the include tree.
 - An outside edit to a file you are editing as text is a conflict, resolved in the
   banner like any other.
 
+## Idle & power
+
+niri has no idle timers, so this page sets up swayidle: lock the screen, turn the screens
+off (`niri msg action power-off-monitors`; any input turns them back on) and suspend
+(`systemctl suspend`), each after some minutes or never, plus a lock before every sleep.
+The screen locker is swaylock, hyprlock or gtklock; the installed one is picked for a new
+setup. Apps that hold an idle inhibitor (a video, a Caffeine toggle) pause every timer.
+
+- swayidle is one `spawn-at-startup` line in the config, edited like any other change:
+  validated, snapshotted, written on Save. It starts only with niri, not in other desktops
+  that share your systemd user session. Turning the page off comments the line out with
+  `/-`, so its timers are kept.
+- On Save, a changed line is applied at once: the running swayidle is stopped and the new
+  one started through niri. Without niri running it applies the next time niri starts.
+- An existing swayidle line (`spawn-at-startup` or `spawn-sh-at-startup`) is read into the
+  page and edited in place. One the page cannot edit without losing something (a custom
+  timeout or resume command, a pipe, two daemons), a hypridle setup or an enabled
+  `swayidle`/`hypridle` systemd user unit is shown read-only, with its timers, and left alone.
+- A missing swayidle or screen locker is flagged on the page.
+
 ## Window rules
 
 The page lists every `window-rule` in the order niri reads them, across include files. A
@@ -230,6 +250,7 @@ niri_settings/
   keymap.py      xkb keymap (libxkbcommon via ctypes) and the physical key layout
   binds.py       key bindings: conflicts, edits, the lockout check (no Qt)
   binds_view.py  the Key bindings page's object in QML
+  idle.py        Idle & power: the swayidle command line, finding an existing setup (no Qt)
   rules.py       window and layer rules: matching, merging, edits (no Qt)
   rules_view.py  the Window rules and Layer rules pages' objects in QML
   gradients.py   reading and writing niri gradients, for rules and the Layout page

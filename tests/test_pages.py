@@ -67,7 +67,7 @@ class Schema(unittest.TestCase):
     def test_settings_are_well_formed(self):
         kinds = {"slider", "segmented", "flag", "onoff", "widths", "struts", "number", "decimal", "text",
                  "color", "select", "bool", "offflag", "xy", "animation", "workspaces", "startup", "environment",
-                 "colors"}
+                 "colors", "idle", "idletimer", "idlelocker", "idleflag"}
         seen = set()
         for page_id, page in pages.PAGES.items():
             for group in page["groups"]:

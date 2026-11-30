@@ -330,6 +330,32 @@ PAGES = {
             ]},
         ],
     },
+    "idle": {
+        "title": "Idle & power",
+        "intro": "niri has no idle timers of its own, so swayidle runs them, started with niri. "
+                 "Apps that keep the screen awake (a video, a Caffeine toggle) pause every timer. "
+                 "Changes apply on Save.",
+        "groups": [
+            {"title": "Idle daemon", "settings": [
+                {"kind": "idle", "path": "idle/on", "label": "Idle timers",
+                 "hint": "swayidle, started by a spawn-at-startup line; screen lock, screens off, sleep"},
+            ]},
+            {"title": "Timers", "settings": [
+                {"kind": "idletimer", "path": "idle/lock", "label": "Lock the screen after", "default": 5,
+                 "hint": "Runs the screen locker below"},
+                {"kind": "idletimer", "path": "idle/screens", "label": "Turn screens off after", "default": 10,
+                 "hint": "niri msg action power-off-monitors; any input turns them back on"},
+                {"kind": "idletimer", "path": "idle/suspend", "label": "Suspend after", "default": 30,
+                 "hint": "systemctl suspend: the computer goes to sleep"},
+            ]},
+            {"title": "Screen locker", "settings": [
+                {"kind": "idlelocker", "path": "idle/locker", "label": "Screen locker",
+                 "hint": "swaylock, hyprlock or gtklock"},
+                {"kind": "idleflag", "path": "idle/before_sleep", "label": "Lock before sleep",
+                 "hint": "Locks whenever the computer suspends: the timer, a Sleep button or the lid"},
+            ]},
+        ],
+    },
     "environment": {
         "title": "Environment",
         "intro": "Variables set for every program niri starts, including startup apps.",
