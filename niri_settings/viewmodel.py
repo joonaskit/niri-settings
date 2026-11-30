@@ -13,7 +13,7 @@ from PySide6.QtCore import (Property, QFileSystemWatcher, QObject, QTimer, QUrl,
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QJSValue
 
-from . import __version__, gradients, ipc, niri_core
+from . import __version__, gradients, idle, ipc, niri_core
 from .config import FILE, MANAGED, RULES, Config, ReadOnlyError
 from .schema import layout as layout_schema
 from .schema import pages as page_schema
@@ -27,13 +27,15 @@ SECTIONS = [
                ("tablet", "Tablet & touch"), ("binds", "Key bindings"),
                ("gestures", "Gestures & hot corners")]),
     ("Rules & session", [("window-rules", "Window rules"), ("layer-rules", "Layer rules"),
-                         ("startup", "Startup apps"), ("environment", "Environment"),
+                         ("startup", "Startup apps"), ("idle", "Idle & power"), ("environment", "Environment"),
                          ("misc", "Miscellaneous"), ("files", "Config files")]),
 ]
 
 # Setting kinds by how many config paths a card edits (see SettingCard.qml).
 _LEAF_KINDS = {"slider", "segmented", "flag", "number", "decimal", "text", "color", "select", "bool"}
 _SWITCH_KINDS = {"onoff", "offflag"}
+# Idle & power cards edit fields of the swayidle startup command (idle.py).
+_IDLE_KINDS = {"idle", "idletimer", "idlelocker", "idleflag"}
 # The kinds whose card has a Reset link; Reset group removes only these.
 _RESETTABLE_KINDS = {"slider", "segmented", "number", "decimal", "text", "color", "select", "bool", "xy"}
 
@@ -357,7 +359,11 @@ class Backend(QObject):
             self._notice = self._block
             self.changed.emit()
             return
-        self._finish(*self.config.save())
+        before = self._idle_command(saved=True)
+        ok, message = self.config.save()
+        if ok:
+            message += self._idle_apply(before)
+        self._finish(ok, message)
 
     @Slot()
     def revert(self):
@@ -655,6 +661,8 @@ class Backend(QObject):
 
     def _touched(self, path: str, kind: str) -> dict[str, object]:
         """The unsaved edits one setting card made: path -> saved value."""
+        if kind in _IDLE_KINDS:
+            return self._idle_touched(path)
         unsaved = self.config.unsaved()
         if kind in _LEAF_KINDS:
             mine = [path]
@@ -670,6 +678,8 @@ class Backend(QObject):
     def _summary(self, s: dict) -> str:
         """One set setting as a few words for a collapsed group."""
         path, kind, label = s["path"], s["kind"], s["label"]
+        if kind in _IDLE_KINDS:
+            return self._idle_summary(s)
         if kind in _SWITCH_KINDS:
             on = (self.config.is_on(path, s.get("default", False)) if kind == "onoff"
                   else self.isEnabled(path, s.get("default", True)))
@@ -716,7 +726,8 @@ class Backend(QObject):
     def groupState(self, page_id, index):
         """{set, unsaved, resettable, summary} for one group of a settings page."""
         settings = self._group(page_id, index)
-        is_set = [s for s in settings if self.config.source(s["path"])]
+        is_set = [s for s in settings if (self._idle_set(s) if s["kind"] in _IDLE_KINDS
+                                          else self.config.source(s["path"]))]
         words = [self._summary(s) for s in is_set]
         return {"set": len(is_set),
                 "unsaved": sum(1 for s in settings if self._touched(s["path"], s["kind"])),
@@ -1083,6 +1094,200 @@ class Backend(QObject):
         if 0 <= index < len(entries):
             del entries[index]
             self._apply_edit(lambda: self.config.set_rules(kind, entries))
+
+    # idle & power (see idle.py)
+
+    _IDLE_COMMENT = "Idle timers: lock, screens off, suspend (niri settings › Idle & power)"
+
+    def _idle_units(self) -> list[dict]:
+        """Enabled or running swayidle / hypridle user units, asked at most every 10 s."""
+        now = time.monotonic()
+        if getattr(self, "_units_at", None) is None or now - self._units_at > 10:
+            self._units, self._units_at = idle.systemd_units(), now
+        return self._units
+
+    def _idle_find(self, saved: bool = False) -> dict:
+        """Where idle is set up, now or as last saved."""
+        unsaved = self.config.unsaved()
+        entries = {k: (unsaved[k] or []) if saved and k in unsaved else self.config.rules(k) for k in idle.KINDS}
+        return idle.find(entries, self._idle_units())
+
+    @staticmethod
+    def _idle_locker_default() -> str:
+        return next((n for n in idle.LOCKERS if idle.installed(n)), "swaylock")
+
+    def _idle_view(self, saved: bool = False) -> dict:
+        """The fields the cards show: {on, lock, screens, suspend, locker, before_sleep} (seconds)."""
+        f = self._idle_find(saved)
+        m = f["model"] or idle.new_model(self._idle_locker_default())
+        if f["state"] == "readonly":   # its timers are listed on the Idle daemon card instead
+            m = dict(m, lock=0, screens=0, suspend=0, before_sleep="")
+        return {"on": f["state"] == "managed" and not f["disabled"], "lock": m["lock"], "screens": m["screens"],
+                "suspend": m["suspend"], "locker": idle.model_locker(m) or self._idle_locker_default(),
+                "before_sleep": bool(m["before_sleep"])}
+
+    def _idle_touched(self, path: str) -> dict:
+        field = path.split("/", 1)[1]
+        if not any(k in self.config.unsaved() for k in idle.KINDS):
+            return {}
+        was = self._idle_view(saved=True)[field]
+        return {path: was} if self._idle_view()[field] != was else {}
+
+    def _idle_set(self, s: dict) -> bool:
+        field = s["path"].split("/", 1)[1]
+        if field == "on":
+            return self._idle_find()["state"] != "none"
+        return self._idle_find()["state"] == "managed" and field != "locker" and bool(self._idle_view()[field])
+
+    def _idle_summary(self, s: dict) -> str:
+        v = self._idle_view()[s["path"].split("/", 1)[1]]
+        if s["kind"] == "idletimer":
+            return f"{s['label']} {v // 60} min"
+        if s["kind"] == "idle":
+            return "Idle timers on" if v else "Idle timers off"
+        return s["label"]
+
+    @Property("QVariantMap", notify=changed)
+    def idleState(self):
+        """Everything the Idle & power page shows."""
+        f = self._idle_find()
+        view = self._idle_view()
+        daemon = f["daemon"] or "swayidle"
+        where = ""
+        if f["kind"]:
+            node = self.config.tree.top_nodes(f["kind"])[f["index"]]
+            where = f"{os.path.basename(node['file'])}:{node['line']}"
+        warnings = []
+        if not idle.installed(daemon):
+            warnings.append(f"{daemon} is not installed, so nothing locks the screen, turns it off or suspends. "
+                            f"Install the {daemon} package; the settings here are kept until then.")
+        uses_locker = f["state"] == "none" or (view["lock"] or view["before_sleep"])
+        if f["state"] != "readonly" and uses_locker and not idle.installed(view["locker"]):
+            warnings.append(f"{view['locker']} is not installed: pick another screen locker or install it.")
+        if f["state"] == "managed" and f["unit"]:
+            warnings.append(f"{f['unit']['daemon']} also runs as the systemd user unit {f['unit']['name']}, "
+                            "so two idle daemons may run. Disable the unit with "
+                            f"systemctl --user disable --now {f['unit']['name']}.")
+        if view["suspend"] and view["lock"] and view["suspend"] <= view["lock"] and not view["before_sleep"]:
+            warnings.append("The computer suspends before the screen locks; turn on Lock before sleep.")
+        return {
+            "state": f["state"], "on": view["on"], "daemon": daemon, "reason": f["reason"],
+            "text": f["text"], "kind": f["kind"], "where": where, "timers": f["timers"],
+            "lock": view["lock"], "screens": view["screens"], "suspend": view["suspend"],
+            "locker": view["locker"], "beforeSleep": view["before_sleep"],
+            "lockers": [{"label": n + ("" if idle.installed(n) else " (not installed)"), "value": n}
+                        for n in idle.LOCKERS],
+            "warnings": warnings, "installed": idle.installed(daemon),
+            "running": bool(idle.running(daemon)), "connected": self._version is not None,
+            "unsavedIdle": any(k in self.config.unsaved() for k in idle.KINDS)
+            and self._idle_command() != self._idle_command(saved=True),
+        }
+
+    def _idle_write(self, model: dict | None = None, disabled: bool | None = None):
+        """Write the swayidle entry with a changed model and/or on/off state.
+        Adds a new spawn-at-startup entry when there is none yet."""
+        f = self._idle_find()
+        if f["state"] == "readonly":
+            self._notice = "Idle is set up in a way this page does not edit: " + f["reason"]
+            self.changed.emit()
+            return
+        model = model or f["model"] or idle.new_model(self._idle_locker_default())
+        argv = idle.build(model)
+        if f["state"] == "none":
+            entries = self.config.rules(idle.SPAWN)
+            entry = {"args": argv, "props": {}, "comment": self._IDLE_COMMENT}
+            if disabled:
+                entry["disabled"] = True
+            entries.append(entry)
+            self._apply_edit(lambda: self.config.set_rules(idle.SPAWN, entries))
+            return
+        kind, index = f["kind"], f["index"]
+        entries = self.config.rules(kind)
+        old = entries[index]
+        off = f["disabled"] if disabled is None else disabled
+        if model == f["model"] and off == f["disabled"]:
+            return
+        new = dict(old, args=argv if kind == idle.SPAWN else [shlex.join(argv)])
+        new.pop("disabled", None)
+        if off:
+            new["disabled"] = True
+        entries[index] = new
+        self._apply_edit(lambda: self.config.set_rules(kind, entries))
+
+    @Slot(bool)
+    def setIdleEnabled(self, on):
+        """Turn the idle timers on (adding swayidle to the startup commands the
+        first time), or off (the entry is commented out with /-, keeping its timers)."""
+        self._idle_write(disabled=not on)
+
+    @Slot(str, int)
+    def setIdleTimer(self, field, minutes):
+        """Lock, screens or suspend after this many minutes; 0 turns it off."""
+        f = self._idle_find()
+        if f["state"] == "managed" and field in idle.TIMERS:
+            self._idle_write(idle.with_change(f["model"], field, max(0, int(minutes)) * 60))
+
+    @Slot(str)
+    def setIdleLocker(self, name):
+        f = self._idle_find()
+        if f["state"] == "managed" and name in idle.LOCKERS:
+            self._idle_write(idle.with_change(f["model"], "locker", name))
+
+    @Slot(bool)
+    def setIdleBeforeSleep(self, on):
+        f = self._idle_find()
+        if f["state"] == "managed":
+            self._idle_write(idle.with_change(f["model"], "before_sleep", bool(on)))
+
+    @Slot()
+    def showIdleSource(self):
+        f = self._idle_find()
+        if f["kind"]:
+            node = self.config.tree.top_nodes(f["kind"])[f["index"]]
+            self.sourceRequested.emit(node["file"], node["line"])
+
+    @Slot()
+    def refreshIdle(self):
+        """Ask systemd again, e.g. after a unit was disabled in a terminal."""
+        self._units_at = None
+        self.changed.emit()
+
+    def _idle_command(self, saved: bool = False) -> list[str] | None:
+        """The command niri starts for idle, as saved or as edited; None when off or not ours."""
+        f = self._idle_find(saved)
+        if f["state"] != "managed" or f["disabled"]:
+            return None
+        if f["kind"] == idle.SPAWN_SH:
+            return ["sh", "-c", f["text"]]
+        return idle.build(f["model"]) if f["model"] else None
+
+    def _idle_run(self, command: list[str] | None, verb: str) -> str:
+        """Stop the running swayidle and start `command` through niri. Returns a
+        few words for the footer."""
+        if self._version is None:
+            return " · idle timers apply the next time niri starts"
+        stopped = idle.stop("swayidle")
+        if command is None:
+            return " · swayidle stopped" if stopped else ""
+        if not idle.installed("swayidle"):
+            return " · swayidle is not installed, so the idle timers do not run yet"
+        if ipc.request({"Action": {"Spawn": {"command": command}}}) is None:
+            return " · could not start swayidle through niri; it starts the next time niri does"
+        return f" · swayidle {verb}"
+
+    def _idle_apply(self, before: list[str] | None) -> str:
+        """After a save: restart swayidle if its command changed."""
+        after = self._idle_command(saved=True)
+        if after == before:
+            return ""
+        return self._idle_run(after, "restarted" if before and idle.running("swayidle") else "started")
+
+    @Slot()
+    def restartIdle(self):
+        """Run the saved idle command now, replacing any running swayidle."""
+        self._notice = "Idle timers" + self._idle_run(self._idle_command(saved=True), "restarted").replace(
+            " · ", ": ", 1)
+        self.changed.emit()
 
     # environment
 

@@ -30,7 +30,9 @@ Card {
                             widths: widths, struts: struts, number: number, decimal: decimal,
                             text: textKind, color: textKind, select: select, bool: boolKind,
                             offflag: offflag, xy: xy, animation: animation, workspaces: workspaces,
-                            startup: startup, environment: environment, colors: colors })[card.setting.kind]
+                            startup: startup, environment: environment, colors: colors,
+                            idle: idleKind, idletimer: idleTimer, idlelocker: idleLocker,
+                            idleflag: idleFlag })[card.setting.kind]
     }
     RowLayout {  // what an unsaved edit replaced, and the way back
         Layout.fillWidth: true
@@ -882,6 +884,207 @@ Card {
                 color: Theme.warnText
             }
             Hint { plain: "Variables written as null are unset for programs niri starts; remove them here or edit them in Config files." }
+        }
+    }
+
+    // Idle & power: each card edits one part of the swayidle startup command
+    // through backend.idleState (niri_settings/idle.py).
+    Component {
+        id: idleKind
+        ColumnLayout {
+            id: ik
+            spacing: 10
+            readonly property var st: { card.rev; return backend.idleState }
+            RowLayout {
+                spacing: 12
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    Title { text: card.setting.label; Layout.fillWidth: true }
+                    Hint {
+                        plain: ik.st.state === "none"
+                               ? "Off. Turning this on adds swayidle to the startup commands, with the timers below."
+                               : ik.st.state === "readonly" ? "Set up outside this page, shown read-only."
+                               : ik.st.on ? "On: niri starts swayidle with the timers below."
+                               : "Off: the swayidle line is commented out with /-, so its timers are kept."
+                    }
+                }
+                Toggle {
+                    visible: ik.st.state !== "readonly"
+                    on: ik.st.on
+                    onClicked: backend.setIdleEnabled(!on)
+                    Accessible.name: card.setting.label
+                }
+            }
+            Repeater {
+                model: ik.st.warnings
+                Banner {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    lead: "Note:"
+                    text: modelData
+                }
+            }
+            Banner {
+                Layout.fillWidth: true
+                visible: ik.st.state === "readonly"
+                lead: "Read-only:"
+                text: ik.st.reason
+                stacked: true
+                Btn { text: "Check again"; onClicked: backend.refreshIdle() }
+            }
+            Repeater {   // what a read-only setup does, as far as it can be read
+                model: ik.st.state === "readonly" ? ik.st.timers : []
+                RowLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Text {
+                        Layout.preferredWidth: 110
+                        text: modelData.event
+                        font.pixelSize: Theme.secondary
+                        color: Theme.text
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: modelData.command
+                        elide: Text.ElideRight
+                        font.family: Theme.mono
+                        font.pixelSize: Theme.config
+                        color: Theme.muted
+                    }
+                }
+            }
+            Text {   // the command line as niri starts it
+                Layout.fillWidth: true
+                visible: ik.st.text !== ""
+                text: ik.st.text
+                wrapMode: Text.WrapAnywhere
+                maximumLineCount: 4
+                elide: Text.ElideRight
+                font.family: Theme.mono
+                font.pixelSize: Theme.hint
+                color: Theme.muted
+            }
+            Flow {
+                Layout.fillWidth: true
+                spacing: 6
+                Text {
+                    text: ik.st.kind ? ik.st.kind + " ·" : "spawn-at-startup · not set"
+                    font.family: Theme.mono
+                    font.pixelSize: Theme.hint
+                    color: Theme.muted
+                    height: 24
+                    verticalAlignment: Text.AlignVCenter
+                }
+                LinkButton {
+                    visible: ik.st.where !== ""
+                    text: ik.st.where
+                    mono: true
+                    Accessible.name: "Open " + text + " in Config files"
+                    onClicked: backend.showIdleSource()
+                }
+                Text {
+                    text: "· " + ik.st.daemon + (ik.st.running ? " is running" : " is not running")
+                    font.pixelSize: Theme.hint
+                    color: Theme.muted
+                    height: 24
+                    verticalAlignment: Text.AlignVCenter
+                }
+                LinkButton {
+                    visible: ik.st.state === "managed" && ik.st.connected && ik.st.installed && !ik.st.unsavedIdle
+                    text: ik.st.running ? "Restart now" : ik.st.on ? "Start now" : ""
+                    Accessible.name: text + " " + ik.st.daemon
+                    onClicked: backend.restartIdle()
+                }
+            }
+        }
+    }
+
+    Component {
+        id: idleTimer
+        ColumnLayout {
+            id: itm
+            spacing: 10
+            readonly property var st: { card.rev; return backend.idleState }
+            readonly property string field: card.path.split("/")[1]
+            readonly property int secs: st[field] || 0
+            readonly property bool editable: st.state === "managed"
+            RowLayout {
+                spacing: 8
+                Title { text: card.setting.label; Layout.fillWidth: true }
+                NumberField {
+                    enabled: itm.editable && itm.secs > 0
+                    opacity: enabled ? 1 : 0.5
+                    from: 1
+                    to: 1440
+                    implicitWidth: 80
+                    number: itm.secs > 0 ? Math.max(1, Math.round(itm.secs / 60)) : card.setting["default"]
+                    onCommitted: value => backend.setIdleTimer(itm.field, value)
+                    Accessible.name: card.setting.label + " minutes"
+                }
+                Text {
+                    text: "min"
+                    font.family: Theme.mono
+                    font.pixelSize: Theme.config
+                    color: Theme.muted
+                }
+                Toggle {
+                    enabled: itm.editable
+                    opacity: enabled ? 1 : 0.5
+                    on: itm.secs > 0
+                    onClicked: backend.setIdleTimer(itm.field, on ? 0 : card.setting["default"])
+                    Accessible.name: card.setting.label
+                }
+            }
+            Hint {
+                plain: (itm.st.state === "none" ? "Turn on the idle timers first. "
+                        : itm.st.state === "readonly" ? "Set up outside this page: see Idle daemon. " : "")
+                       + (card.setting.hint || "")
+                       + (itm.secs % 60 ? " · now " + itm.secs + " s" : "")
+            }
+        }
+    }
+
+    Component {
+        id: idleLocker
+        ColumnLayout {
+            id: ilk
+            spacing: 10
+            readonly property var st: { card.rev; return backend.idleState }
+            Title { text: card.setting.label; Layout.fillWidth: true }
+            Select {
+                Layout.fillWidth: true
+                enabled: ilk.st.state === "managed"
+                opacity: enabled ? 1 : 0.5
+                model: ilk.st.lockers
+                current: ilk.st.locker
+                onPicked: value => backend.setIdleLocker(value)
+                Accessible.name: card.setting.label
+            }
+            Hint { plain: "The installed one is picked for a new setup. It forks once the screen is locked." }
+        }
+    }
+
+    Component {
+        id: idleFlag
+        RowLayout {
+            id: ifl
+            spacing: 12
+            readonly property var st: { card.rev; return backend.idleState }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                Title { text: card.setting.label; Layout.fillWidth: true }
+                Hint { plain: card.setting.hint || "" }
+            }
+            Toggle {
+                enabled: ifl.st.state === "managed"
+                opacity: enabled ? 1 : 0.5
+                on: ifl.st.beforeSleep
+                onClicked: backend.setIdleBeforeSleep(!on)
+                Accessible.name: card.setting.label
+            }
         }
     }
 }
