@@ -91,9 +91,14 @@ From a clean `main`, the script:
    `Release: 1`, a `%changelog` entry) and the PKGBUILD (`pkgver`, `pkgrel=1`), and adds a
    `<release>` to the metainfo, with one changelog bullet or paragraph per line of the notes;
 3. runs the tests (`tests/test_release.py` checks the five files agree), commits
-   "Release 0.2.0" and makes an annotated `v0.2.0` tag;
-4. asks before pushing the branch and the tag (`--yes` skips the question, `--no-push`
-   stops after the local tag).
+   "Release 0.2.0" on a new `release-0.2.0` branch and makes an annotated `v0.2.0` tag;
+4. asks before pushing that branch and the tag (`--yes` skips the question, `--no-push`
+   stops after the local tag), then opens a pull request into `main` with `gh` and
+   switches back to `main`.
+
+`main` only takes changes through pull requests, so merge the release pull request once
+its CI passes; that brings the version bump onto `main`. The release itself is built from
+the tag and does not wait for the merge.
 
 The pushed tag starts `.github/workflows/release.yml`. In a Fedora container it builds the
 sdist, wheel, source RPM and noarch RPM (whose `%check` runs the whole suite against

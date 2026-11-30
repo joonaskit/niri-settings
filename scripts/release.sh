@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Cut a release: bump the version everywhere, test, commit, tag and push.
+# Cut a release: bump the version everywhere, test, commit on a release-<version>
+# branch, tag, push both and open a pull request (main only takes changes by PR).
 #
 #   scripts/release.sh 0.2.0 "Short release notes."
 #   scripts/release.sh 0.2.0 "Notes" --no-push    # stop after the local tag
 #   scripts/release.sh 0.2.0 "Notes" --yes        # do not ask before pushing
 #
 # Pushing the v<version> tag starts .github/workflows/release.yml, which builds
-# the packages and publishes the GitHub release.
+# the packages and publishes the GitHub release. Merge the pull request to bring
+# the version bump onto main.
 set -euo pipefail
 
 usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
@@ -32,6 +34,8 @@ cd "$(git rev-parse --show-toplevel)"
 branch=$(git branch --show-current)
 [[ $branch == main ]] || echo "release: note, releasing from '$branch', not main" >&2
 git rev-parse -q --verify "refs/tags/v$version" >/dev/null && die "tag v$version already exists"
+release_branch="release-$version"
+git rev-parse -q --verify "refs/heads/$release_branch" >/dev/null && die "branch $release_branch already exists"
 
 current=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
 python3 - "$current" "$version" <<'EOF' || die "version $version is not newer than $current"
@@ -89,19 +93,32 @@ if ! QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -t . ; then
     exit 1
 fi
 
+git switch -q -c "$release_branch"
 git add pyproject.toml niri_settings/__init__.py packaging/niri-settings.spec \
     packaging/PKGBUILD data/io.github.joonaskit.NiriSettings.metainfo.xml
 git commit -q -m "Release $version" -m "$notes"
 git tag -a "v$version" -m "niri settings $version" -m "$notes"
-echo "release: committed and tagged v$version"
+echo "release: committed on $release_branch and tagged v$version"
+
+open_pr() {
+    gh pr create --base "$branch" --head "$release_branch" --title "Release $version" \
+        --body "Version bump for v$version. The tag is pushed, so the Release workflow is already building it; merge this to bring the bump onto $branch.
+
+$notes"
+}
 
 if [[ $push == ask ]]; then
-    read -r -p "Push $branch and v$version to origin? [y/N] " answer
+    read -r -p "Push $release_branch and v$version to origin and open a pull request into $branch? [y/N] " answer
     [[ $answer == [yY]* ]] && push=yes || push=no
 fi
 if [[ $push == yes ]]; then
-    git push origin "$branch" "v$version"
+    git push -u origin "$release_branch" "v$version"
     echo "release: pushed; the Release workflow builds and publishes it"
+    if ! command -v gh >/dev/null || ! open_pr; then
+        echo "release: open a pull request from $release_branch into $branch to finish" >&2
+    fi
 else
-    echo "release: not pushed. When ready: git push origin $branch v$version"
+    echo "release: not pushed. When ready: git push -u origin $release_branch v$version," \
+        "then open a pull request from $release_branch into $branch"
 fi
+git switch -q "$branch"
