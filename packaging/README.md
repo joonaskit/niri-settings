@@ -89,7 +89,8 @@ From a clean `main`, the script:
 1. checks the version is newer than the current one and the tag does not exist yet;
 2. writes it to `pyproject.toml`, `niri_settings/__init__.py`, the spec (`Version`,
    `Release: 1`, a `%changelog` entry) and the PKGBUILD (`pkgver`, `pkgrel=1`), and adds a
-   `<release>` to the metainfo, with one changelog bullet or paragraph per line of the notes;
+   `<release>` to the metainfo, with one changelog bullet or paragraph per line of the notes,
+   and points the download commands in `README.md` at the new release's files;
 3. runs the tests (`tests/test_release.py` checks the five files agree), commits
    "Release 0.2.0" on a new `release-0.2.0` branch and makes an annotated `v0.2.0` tag;
 4. asks before pushing that branch and the tag (`--yes` skips the question, `--no-push`

@@ -46,7 +46,8 @@ EOF
 
 echo "release: $current -> $version"
 
-# Edit the five files that carry the version. tests/test_release.py checks they agree.
+# Edit the five files that carry the version (tests/test_release.py checks they agree),
+# and the README's download links.
 python3 - "$version" "$notes" <<'EOF'
 import datetime, html, re, sys
 version, notes = sys.argv[1], sys.argv[2]
@@ -85,6 +86,15 @@ edit("data/io.github.joonaskit.NiriSettings.metainfo.xml", r"^  <releases>\n",
 # The PKGBUILD builds from the v<version> tag, so it needs no checksum
 edit("packaging/PKGBUILD", r"^pkgver=\S+", f"pkgver={version}")
 edit("packaging/PKGBUILD", r"^pkgrel=\S+", "pkgrel=1")
+
+# The README's install commands download this release's files by name.
+with open("README.md", encoding="utf-8") as fh:
+    readme = fh.read()
+readme, n = re.subn(r"(releases/download/v|niri[-_]settings-)\d+\.\d+\.\d+(?=[/-])", rf"\g<1>{version}", readme)
+if not n:
+    sys.exit("release: found no release links to update in README.md")
+with open("README.md", "w", encoding="utf-8") as fh:
+    fh.write(readme)
 EOF
 
 echo "release: running the tests"
@@ -95,7 +105,7 @@ fi
 
 git switch -q -c "$release_branch"
 git add pyproject.toml niri_settings/__init__.py packaging/niri-settings.spec \
-    packaging/PKGBUILD data/io.github.joonaskit.NiriSettings.metainfo.xml
+    packaging/PKGBUILD data/io.github.joonaskit.NiriSettings.metainfo.xml README.md
 git commit -q -m "Release $version" -m "$notes"
 git tag -a "v$version" -m "niri settings $version" -m "$notes"
 echo "release: committed on $release_branch and tagged v$version"
