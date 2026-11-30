@@ -17,7 +17,7 @@ has a ready-built noarch RPM, built and tested on Fedora 44. Install it with dnf
 pulls in `niri`, `python3-pyside6`, `python3-regex` and `libxkbcommon`:
 
 ```
-sudo dnf install https://github.com/joonaskit/niri-settings/releases/download/v0.2.1/niri-settings-0.2.1-1.fc44.noarch.rpm
+sudo dnf install https://github.com/joonaskit/niri-settings/releases/download/v0.2.2/niri-settings-0.2.2-1.fc44.noarch.rpm
 ```
 
 or download the `.noarch.rpm` from the release page and run
@@ -37,15 +37,25 @@ cd niri-settings/packaging
 makepkg -si
 ```
 
-Releases from 0.2.2 on also attach the built `.pkg.tar.zst` and the PKGBUILD. Install the
-package with `sudo pacman -U ./niri-settings-*-any.pkg.tar.zst`. To update, `git pull` and
-run `makepkg -si` again.
+To update, `git pull` and run `makepkg -si` again.
+
+Releases from 0.2.2 on also attach the built package. Download it first, then install the
+file:
+
+```
+curl -LO https://github.com/joonaskit/niri-settings/releases/download/v0.2.2/niri-settings-0.2.2-1-any.pkg.tar.zst
+sudo pacman -U ./niri-settings-0.2.2-1-any.pkg.tar.zst
+```
+
+The package is not signed, so `pacman -U` with the URL itself fails: pacman then looks for
+a `.sig` file next to it. A downloaded file needs no signature under pacman's default
+`LocalFileSigLevel = Optional`. To update, do the same with the newer release.
 
 **Other distributions.** Each release also has a wheel. Install your distribution's
 PySide6 and `regex` packages, then:
 
 ```
-pip install --user niri_settings-0.2.1-py3-none-any.whl
+pip install --user niri_settings-0.2.2-py3-none-any.whl
 ```
 
 This installs the `niri-settings` command, but no desktop entry or icon.
