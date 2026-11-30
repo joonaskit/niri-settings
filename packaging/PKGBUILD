@@ -1,7 +1,7 @@
 # Maintainer: Joonas Kitunen
 
 pkgname=niri-settings
-pkgver=0.2.1
+pkgver=0.2.2
 pkgrel=1
 pkgdesc="Settings app for the niri compositor that edits its KDL config safely"
 arch=('any')

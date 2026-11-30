@@ -57,6 +57,13 @@
     <category>Settings</category>
   </categories>
   <releases>
+    <release version="0.2.2" date="2026-11-30">
+      <description>
+        <p>New Idle &amp; power page: lock the screen, turn screens off and suspend after a set time, through swayidle.</p>
+        <p>Lock before sleep, with swaylock, hyprlock or gtklock.</p>
+        <p>An existing swayidle line is edited in place; setups the page cannot edit are shown read-only.</p>
+      </description>
+    </release>
     <release version="0.2.1" date="2026-11-26">
       <description>
         <p>An About page, pinned at the bottom of the sidebar, shows the version, links to the source, issues and release notes, and the license.</p>
