@@ -1,7 +1,7 @@
 %global appid io.github.joonaskit.NiriSettings
 
 Name:           niri-settings
-Version:        0.2.1
+Version:        0.2.2
 Release:        1%{?dist}
 Summary:        Settings app for the niri compositor
 
@@ -71,6 +71,11 @@ export QT_QPA_PLATFORM=offscreen
 %{_metainfodir}/%{appid}.metainfo.xml
 
 %changelog
+* Mon Nov 30 2026 Joonas Kitunen - 0.2.2-1
+- New Idle & power page: lock the screen, turn screens off and suspend after a set time, through swayidle.
+- Lock before sleep, with swaylock, hyprlock or gtklock.
+- An existing swayidle line is edited in place; setups the page cannot edit are shown read-only.
+
 * Thu Nov 26 2026 Joonas Kitunen - 0.2.1-1
 - An About page, pinned at the bottom of the sidebar, shows the version, links to the source, issues and release notes, and the license.
 - Its system info lists the niri, Qt and Python versions, the config path and the write mode, and copies them for a bug report.
